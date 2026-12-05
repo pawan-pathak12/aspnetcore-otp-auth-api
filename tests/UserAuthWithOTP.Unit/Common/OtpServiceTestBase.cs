@@ -1,5 +1,4 @@
-﻿using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Moq;
 using UserAuth.Api.Data;
 using UserAuth.Api.Interfaces.Service;
@@ -13,11 +12,11 @@ namespace UserAuthWithOTP.Unit.Common
         protected InMemoryOtpVerificationRepository _otpVerificationRepository = null!;
         protected InMemoryUserRepo _userRepo = null!;
 
+        protected Mock<IEmailService> _emailServiceMock = null!;
         protected IEmailService _emailService = null!;
-
+        protected Mock<ILogger<OtpService>> _otpLoggerMock = null!;
 
         protected IOtpService _otpService = null!;
-        protected Mock<IConfiguration> ConfigMock { get; private set; } = null!;
 
         [TestInitialize]
         public void TestInit()
@@ -27,24 +26,22 @@ namespace UserAuthWithOTP.Unit.Common
             _userRepo = new InMemoryUserRepo(dbContext);
             _otpVerificationRepository = new InMemoryOtpVerificationRepository(dbContext);
 
-            var emailLogger = new Mock<ILogger<EmailService>>();
-            var otpLogger = new Mock<ILogger<OtpService>>();
+            _otpLoggerMock = new Mock<ILogger<OtpService>>();
 
-            ConfigMock = new Mock<IConfiguration>();
+            _emailServiceMock = new Mock<IEmailService>();
+            _emailServiceMock
+                .Setup(e => e.SendEmailAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>()))
+                .Returns(Task.CompletedTask);
 
-            var emailSection = new Mock<IConfigurationSection>();
-
-            emailSection.Setup(s => s["SmtpServer"]).Returns("smtp.gmail.com");
-            emailSection.Setup(s => s["Port"]).Returns("587");
-            emailSection.Setup(s => s["SenderEmail"]).Returns("test@gmail.com");
-            emailSection.Setup(s => s["SenderPassword"]).Returns("yourpassword");
-            emailSection.Setup(s => s["SenderName"]).Returns("Pawan");
-
-            ConfigMock.Setup(c => c.GetSection("EmailSettings")).Returns(emailSection.Object);
-
-            _emailService = new EmailService(ConfigMock.Object, emailLogger.Object);
-            _otpService = new OtpService(_otpVerificationRepository, _emailService, otpLogger.Object, _userRepo);
-
+            _emailService = _emailServiceMock.Object;
+            _otpService = new OtpService(
+                _otpVerificationRepository,
+                _emailService,
+                _otpLoggerMock.Object,
+                _userRepo);
         }
     }
 }
