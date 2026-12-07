@@ -1,5 +1,8 @@
-﻿using UserAuth.Api.Data;
+﻿using Microsoft.AspNetCore.Identity;
+using Moq;
+using UserAuth.Api.Data;
 using UserAuth.Api.Entities;
+using UserAuth.Api.Interfaces.Repository;
 using UserAuth.Api.Interfaces.Service;
 using UserAuth.Api.Repository.InMemory;
 using UserAuth.Api.Services;
@@ -42,13 +45,14 @@ namespace UserAuthWithOTP.Unit.Services
         {
             //Arrange
             var user = await CreateAndReturnUser();
+            Assert.IsNotNull(user);
 
             //Act
-
             var result = await _userService.GetByIdAsync(user.Id);
+
             //Assert
             Assert.IsNotNull(result);
-
+            Assert.AreEqual(user.Email, result.Email);
         }
 
         [TestMethod]
@@ -56,12 +60,14 @@ namespace UserAuthWithOTP.Unit.Services
         {
             //Arrange
             var user = await CreateAndReturnUser();
+            Assert.IsNotNull(user);
 
             //Act
-            var result = await _userService.GetAllAsync();
+            var result = (await _userService.GetAllAsync()).ToList();
 
             //Assert
-            Assert.IsNotNull(result);
+            Assert.HasCount(1, result);
+            Assert.AreEqual(user.Email, result[0].Email);
         }
 
         [TestMethod]
@@ -69,6 +75,7 @@ namespace UserAuthWithOTP.Unit.Services
         {
             //Arrange
             var user = await CreateAndReturnUser();
+            Assert.IsNotNull(user);
 
             var update = new User
             {
@@ -95,13 +102,14 @@ namespace UserAuthWithOTP.Unit.Services
         {
             //Arrange
             var user = await CreateAndReturnUser();
+            Assert.IsNotNull(user);
 
             //Act
             var result = await _userService.DeleteAsync(user.Id);
 
             //Assert
             Assert.IsTrue(result);
-
+            Assert.IsNull(await _userRepo.GetByIdAsync(user.Id));
         }
 
         [TestMethod]
@@ -109,6 +117,8 @@ namespace UserAuthWithOTP.Unit.Services
         {
             //Arrange
             var user = await CreateAndReturnUser();
+            Assert.IsNotNull(user);
+            Assert.IsNotNull(user.Email);
 
             //Act
             var result = await _userService.GetByEmailAsync(user.Email);
@@ -116,6 +126,38 @@ namespace UserAuthWithOTP.Unit.Services
             //Assert
             Assert.IsNotNull(result);
             Assert.AreEqual(user.Password, result.Password);
+        }
+
+        [TestMethod]
+        public async Task LoginAsync_WhenUserExistsAndVerified_ReturnTrue()
+        {
+            //Arrange
+            var user = await CreateAndReturnUser();
+            Assert.IsNotNull(user);
+            Assert.IsNotNull(user.Email);
+
+            //Act
+            var result = await _userService.LoginAsync(user.Email);
+
+            //Assert
+            Assert.IsTrue(result);
+        }
+
+        [TestMethod]
+        public async Task HashPassword_WhenUserExists_ReturnsVerifiableHash()
+        {
+            //Arrange
+            var user = await CreateAndReturnUser();
+            Assert.IsNotNull(user);
+            Assert.IsNotNull(user.Email);
+
+            //Act
+            var hash = await _userService.HashPassword(user.Email, Password);
+
+            //Assert
+            Assert.IsFalse(string.IsNullOrWhiteSpace(hash));
+            var verification = new PasswordHasher<User>().VerifyHashedPassword(user, hash, Password);
+            Assert.AreEqual(PasswordVerificationResult.Success, verification);
         }
 
         #endregion
@@ -177,6 +219,66 @@ namespace UserAuthWithOTP.Unit.Services
 
             //Act
             var result = await _userService.GetByEmailAsync(email);
+
+            //Assert
+            Assert.IsNull(result);
+        }
+
+        [TestMethod]
+        [DataRow(0)]
+        [DataRow(-1)]
+        public async Task CreateAsync_WhenRepositoryReturnsNonPositiveId_ReturnFailure(int returnedId)
+        {
+            //Arrange
+            var repoMock = new Mock<IUserRepository>();
+            var user = ReturnUser();
+            repoMock.Setup(r => r.AddAsync(user)).ReturnsAsync(returnedId);
+            var service = new UserService(repoMock.Object);
+
+            //Act
+            var result = await service.CreateAsync(user);
+
+            //Assert
+            Assert.IsFalse(result.IsSuccess);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(result.ErrorMessage));
+        }
+
+        [TestMethod]
+        public async Task LoginAsync_WhenUserNotFound_ReturnFalse()
+        {
+            //Act
+            var result = await _userService.LoginAsync("missing@example.com");
+
+            //Assert
+            Assert.IsFalse(result);
+        }
+
+        [TestMethod]
+        public async Task LoginAsync_WhenUserIsNotVerified_ReturnFalse()
+        {
+            //Arrange
+            var unverifiedUser = new User
+            {
+                Email = "unverified@example.com",
+                Password = Password,
+                IsActive = true,
+                IsVerified = false,
+                Role = "User"
+            };
+            await _userRepo.AddAsync(unverifiedUser);
+
+            //Act
+            var result = await _userService.LoginAsync("unverified@example.com");
+
+            //Assert
+            Assert.IsFalse(result);
+        }
+
+        [TestMethod]
+        public async Task HashPassword_WhenUserNotFound_ReturnNull()
+        {
+            //Act
+            var result = await _userService.HashPassword("missing@example.com", Password);
 
             //Assert
             Assert.IsNull(result);

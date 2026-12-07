@@ -101,7 +101,7 @@ namespace UserAuth.Api.Repository.EFCore
 
             foreach (var item in result)
             {
-                item.IsUsed = false;
+                item.IsUsed = true;
             }
             await _dbContext.SaveChangesAsync();
             return true;
@@ -109,11 +109,10 @@ namespace UserAuth.Api.Repository.EFCore
 
         public async Task<int> CountNumberOfOtpAsync(string email, DateTime dateTime)
         {
-            int count = _dbContext.OtpVerifications
-               .Count(x => x.Email == email
+            return await _dbContext.OtpVerifications
+               .CountAsync(x => x.Email == email
                && x.CreatedAt >= dateTime
                && !x.IsUsed);
-            return count;
         }
     }
 }
