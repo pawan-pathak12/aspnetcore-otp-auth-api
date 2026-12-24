@@ -16,7 +16,9 @@ namespace UserAuth.Api.Repository.InMemory
         }
         public Task<int> AddAsync(User user)
         {
-            user.Id += 1;
+            user.Id = _users.Count > 0
+                ? _users.Max(u => u.Id) + 1
+                : 1;
             _users.Add(user);
             return Task.FromResult(user.Id);
         }
@@ -34,12 +36,7 @@ namespace UserAuth.Api.Repository.InMemory
 
         public Task<IEnumerable<User>> GetAllAsync()
         {
-            var users = _users.ToList().AsEnumerable();
-            if (users == null)
-            {
-
-            }
-            return Task.FromResult(users);
+            return Task.FromResult<IEnumerable<User>>(_users.ToList());
         }
 
         public Task<User?> GetByEmailAsync(string email)
@@ -52,10 +49,6 @@ namespace UserAuth.Api.Repository.InMemory
         public Task<User?> GetByIdAsync(int id)
         {
             var user = _users.Find(x => x.Id == id && x.IsActive);
-            if (user == null)
-            {
-                return null;
-            }
             return Task.FromResult(user);
         }
 
